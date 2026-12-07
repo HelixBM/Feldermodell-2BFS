@@ -1,0 +1,558 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Wo steht das Verb?</title>
+<meta name="description" content="Das Feldermodell zum Schieben: Satzkarten in die Feldertabelle ziehen, prüfen und umstellen.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&display=swap">
+<style>
+/* Grundgerüst */
+:root { color-scheme: light; padding-top: env(safe-area-inset-top, 0px); padding-bottom: env(safe-area-inset-bottom, 0px); }
+html, body { margin: 0; padding: 0; }
+img { max-width: 100%; }
+
+/* Layout: eine Arbeitsfläche. Kopf mit Satzwahl, darunter die Feldertabelle als Brett, darunter der Kartenstapel. Schwarz-weiß wie die Arbeitsblätter, Klammerfelder grau. */
+:root {
+  --paper: #F6F6F4;
+  --field: #FFFFFF;
+  --klammer: #E2E3E6;
+  --card: #FFFFFF;
+  --verb: #C9CCD2;
+  --ink: #17181B;
+  --muted: #5D6068;
+  --line: #2B2D32;
+  --hair: #C4C6CB;
+  --ok: #1E7346;
+  --ok-bg: #E3F2E9;
+  --bad: #A8231B;
+  --bad-bg: #FBE7E5;
+  --sel: #17181B;
+  --f-text: "Atkinson Hyperlegible", "Segoe UI", Arial, sans-serif;
+  --card-size: clamp(1rem, 0.9rem + 0.6vw, 1.45rem);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --paper: #121315; --field: #1A1B1E; --klammer: #2A2C31; --card: #24262A; --verb: #42464E;
+    --ink: #EDEEF0; --muted: #A3A6AD; --line: #D9DADD; --hair: #4A4D54;
+    --ok: #6FD3A0; --ok-bg: #173325; --bad: #FF9A90; --bad-bg: #3A1D1B; --sel: #EDEEF0; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --paper: #121315; --field: #1A1B1E; --klammer: #2A2C31; --card: #24262A; --verb: #42464E;
+  --ink: #EDEEF0; --muted: #A3A6AD; --line: #D9DADD; --hair: #4A4D54;
+  --ok: #6FD3A0; --ok-bg: #173325; --bad: #FF9A90; --bad-bg: #3A1D1B; --sel: #EDEEF0; color-scheme: dark;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+body { background: var(--paper); color: var(--ink); font-family: var(--f-text); font-size: 1rem; line-height: 1.4; }
+.wrap { max-width: 1280px; margin: 0 auto; padding-block: 18px 40px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); display: grid; gap: 18px; }
+header { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 12px 20px; }
+h1 { margin: 0; font-size: clamp(1.5rem, 1.2rem + 1.2vw, 2.2rem); line-height: 1.1; text-wrap: balance; }
+h1 span { font-weight: 400; color: var(--muted); font-size: 0.6em; display: block; margin-top: 4px; }
+.pick { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; min-width: 0; }
+select, button { font: inherit; color: var(--ink); }
+select { background: var(--field); border: 1.5px solid var(--line); border-radius: 6px; padding: 8px 10px; max-width: 100%; min-width: 0; }
+.btn { background: var(--field); border: 1.5px solid var(--line); border-radius: 6px; padding: 8px 14px; cursor: pointer; font-weight: 700; }
+.btn.primary { background: var(--ink); color: var(--paper); }
+.btn:focus-visible, select:focus-visible, .card:focus-visible, .zone:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
+.task { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: baseline; }
+.task b { font-size: 1.15rem; }
+.task small { color: var(--muted); }
+
+/* Brett */
+.board { position: relative; display: grid; gap: 0; border: 2px solid var(--line); border-radius: 4px; background: var(--field); margin-top: 34px; }
+.board.haupt { grid-template-columns: 1.15fr 0.9fr 1.6fr 0.9fr 1.15fr; }
+.board.neben { grid-template-columns: 0.9fr 2fr 1.1fr; }
+.col { display: grid; grid-template-rows: auto 1fr; border-left: 1.5px solid var(--line); min-width: 0; }
+.col:first-child { border-left: 0; }
+.col.kl { background: var(--klammer); }
+.head { padding: 8px 10px; border-bottom: 1.5px solid var(--line); text-align: center; }
+.head b { display: block; font-size: 1.05rem; }
+.head small { color: var(--muted); font-size: 0.8rem; }
+.zone { min-height: 8.5rem; padding: 10px; display: flex; flex-wrap: wrap; align-content: flex-start; gap: 8px; transition: background-color .15s; }
+.zone.over { background: color-mix(in srgb, var(--ink) 10%, transparent); }
+.zone.bad { box-shadow: inset 0 0 0 3px var(--bad); background: var(--bad-bg); }
+.zone.target { cursor: pointer; }
+.klammer { position: absolute; top: -30px; height: 22px; border: 2.5px solid var(--line); border-bottom: 0; border-radius: 6px 6px 0 0; pointer-events: none; }
+.klammer span { position: absolute; left: 50%; top: -12px; transform: translateX(-50%); background: var(--paper); padding: 0 8px; font-size: 0.78rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; white-space: nowrap; }
+
+/* Karten */
+.card { font-family: var(--f-text); font-size: var(--card-size); font-weight: 700; background: var(--card); color: var(--ink); border: 2px solid var(--line); border-radius: 5px; padding: 0.35em 0.6em; cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; line-height: 1.2; max-width: 100%; overflow-wrap: anywhere; text-align: left; }
+.card.verb { background: var(--verb); }
+.card.ns { border-style: double; border-width: 5px; }
+.card.ein { text-decoration: underline; text-underline-offset: 4px; text-decoration-thickness: 2px; }
+.card.komma { min-width: 2.2em; text-align: center; padding-inline: 0.4em; }
+.card.selected { outline: 3px solid var(--sel); outline-offset: 3px; }
+.card.lift { opacity: 0.25; }
+.card.shake { animation: shake .3s; }
+@keyframes shake { 25% { transform: translateX(-6px); } 75% { transform: translateX(6px); } }
+.ghost { position: fixed; z-index: 50; pointer-events: none; margin: 0; transform: translate(-50%, -60%) rotate(-2deg); box-shadow: 0 10px 24px rgba(0,0,0,.25); cursor: grabbing; }
+
+.satz { border-top: 1.5px solid var(--hair); padding-top: 10px; font-size: clamp(1.05rem, 1rem + 0.5vw, 1.4rem); min-height: 2.2em; }
+.satz small { display: block; color: var(--muted); font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.06em; }
+
+.tray-box { display: grid; gap: 8px; }
+.tray-box .label { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 6px; color: var(--muted); font-size: 0.9rem; }
+.tray { min-height: 4.5rem; border: 2px dashed var(--hair); border-radius: 6px; padding: 12px; display: flex; flex-wrap: wrap; gap: 10px; align-content: flex-start; }
+.tray.over { border-color: var(--ink); }
+
+.actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.toggle { display: inline-flex; gap: 8px; align-items: center; cursor: pointer; }
+.toggle input { width: 1.2rem; height: 1.2rem; accent-color: var(--ink); }
+.fb { border-radius: 6px; padding: 12px 14px; font-size: 1.05rem; }
+.fb.ok { background: var(--ok-bg); color: var(--ok); border: 1.5px solid var(--ok); }
+.fb.bad { background: var(--bad-bg); color: var(--bad); border: 1.5px solid var(--bad); }
+.fb ul { margin: 6px 0 0; padding-left: 1.2em; }
+.toast { position: fixed; left: 50%; bottom: calc(18px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); background: var(--ink); color: var(--paper); padding: 10px 16px; border-radius: 6px; font-weight: 700; z-index: 60; max-width: calc(100% - 32px); }
+.versions { display: grid; gap: 6px; }
+.versions h2 { margin: 0; font-size: 1rem; }
+.versions ol { margin: 0; padding-left: 1.4em; display: grid; gap: 4px; font-size: 1.05rem; }
+.versions ol b { font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
+.sandbox { display: flex; flex-wrap: wrap; gap: 8px; }
+.sandbox input { font: inherit; flex: 1 1 260px; min-width: 0; padding: 8px 10px; border: 1.5px solid var(--line); border-radius: 6px; background: var(--field); color: var(--ink); }
+
+@media (max-width: 760px) {
+  .board, .board.haupt, .board.neben { grid-template-columns: 1fr; margin-top: 0; }
+  .col { grid-template-columns: 7.5rem 1fr; grid-template-rows: none; border-left: 0; border-top: 1.5px solid var(--line); }
+  .col:first-child { border-top: 0; }
+  .head { border-bottom: 0; border-right: 1.5px solid var(--line); text-align: left; display: flex; flex-direction: column; justify-content: center; }
+  .zone { min-height: 3.6rem; }
+  .klammer { display: none; }
+}
+@media (prefers-reduced-motion: reduce) { .card.shake { animation: none; } * { transition: none !important; } }
+</style>
+</head>
+<body>
+
+<div class="wrap">
+  <header>
+    <h1>Wo steht das Verb?<span>Das Feldermodell zum Schieben</span></h1>
+    <div class="pick">
+      <label for="satzwahl" class="sr">Satz:</label>
+      <select id="satzwahl"></select>
+      <button class="btn" id="weiter" type="button">Nächster Satz</button>
+    </div>
+  </header>
+
+  <div class="task" id="task"></div>
+  <div class="sandbox" id="sandbox" hidden>
+    <input id="eigen" type="text" placeholder="z. B. der Hund / hat / gestern / den Ball / gefressen" aria-label="Eigener Satz, Satzglieder mit / trennen">
+    <button class="btn" id="eigen-los" type="button">Karten machen</button>
+  </div>
+
+  <div class="board" id="board"></div>
+  <div class="satz" id="satz"></div>
+
+  <div class="tray-box">
+    <div class="label"><span>Karten</span><span>grau = Verb · doppelter Rand = Nebensatz · unterstrichen = Einleitewort</span></div>
+    <div class="tray zone" id="tray" data-zone="tray"></div>
+  </div>
+
+  <div class="actions">
+    <button class="btn primary" id="pruefen" type="button">Prüfen</button>
+    <button class="btn" id="neu" type="button">Von vorn</button>
+    <label class="toggle"><input type="checkbox" id="hilfe" checked> Hilfen an</label>
+  </div>
+  <div id="fb" aria-live="polite"></div>
+  <div class="versions" id="versions" hidden>
+    <h2>Deine Umstellungen</h2>
+    <ol id="vlist"></ol>
+  </div>
+  <p style="color:var(--muted);font-size:.9rem;margin:0">Zieh eine Karte in ein Feld. Oder: Tipp die Karte an, dann das Feld. „Hilfen an“: Verben passen nur in die Klammern. Eine neue Karte im Vorfeld schiebt die alte ins Mittelfeld.</p>
+</div>
+
+<script>
+(() => {
+  // * konjugiertes Verb · ~ zweiter Verbteil · # Nebensatz · ^ Einleitewort · , Komma
+  const SETS = [
+    { g: "Satzglieder und Satzklammer", mode: "haupt", items: [
+      ["Horst", "*isst", "gern", "Spaghetti"],
+      ["der Pinguin", "*trägt", "heute", "einen Frack"],
+      ["der Pinguin", "*bringt", "der Lehrerin", "jeden Morgen", "einen Fisch", "~mit"],
+      ["Horst", "*hat", "am Montag", "Spaghetti", "~gegessen"],
+      ["der Hamster", "*will", "morgen", "Bus", "~fahren"],
+      ["die Schulleiterin", "*hat", "das Alpaka", "freundlich", "~begrüßt"],
+      ["mein Opa", "*liest", "dem Goldfisch", "die Nachrichten", "~vor"],
+      ["in der Pause", "*frisst", "Horst", "die Hausaufgaben", "~auf"],
+      ["der Hausmeister", "*hat", "die Schulglocke", "gegen eine Hupe", "~getauscht"],
+    ]},
+    { g: "Fehler reparieren", mode: "fehler", items: [
+      { c: ["am Montag", "Horst", "*hat", "Spaghetti", "~gegessen"], p: { VF: [0, 1], LSK: [2], MF: [3], RSK: [4] } },
+      { c: ["der Pinguin", "*hat", "~gegessen", "einen Fisch"], p: { VF: [0], LSK: [1], MF: [2, 3] } },
+      { c: ["morgen", "der Hamster", "*will", "Bus", "~fahren"], p: { VF: [0, 1], LSK: [2], MF: [3], RSK: [4] } },
+    ]},
+    { g: "Nebensätze und Kommas", mode: "haupt", items: [
+      ["der Hamster", "*kommt", "heute", "nicht", "in die Schule", ",", "#weil er Fieber hat"],
+      ["der Hausmeister", "*sagt", ",", "#dass Horst nicht in die Mensa darf"],
+      ["der Hamster", "*will", "Pilot", "~werden", ",", "#obwohl er Angst hat"],
+      ["alle", "*lachen", ",", "#wenn Horst seinen Hut trägt"],
+      ["Horst", "*schläft", "im Lehrerzimmer", ",", "#weil es dort warm ist"],
+    ]},
+    { g: "Im Nebensatz", mode: "neben", items: [
+      ["^weil", "er", "Fieber", "*hat"],
+      ["^dass", "Horst", "nicht", "in die Mensa", "*darf"],
+      ["^obwohl", "er", "Angst", "*hat"],
+      ["^wenn", "Horst", "seinen Hut", "*trägt"],
+      ["^weil", "er", "gestern", "im Regen", "~getanzt", "*hat"],
+    ]},
+    { g: "Eigener Satz", mode: "frei", items: [[]] },
+  ];
+  const LIST = [];
+  SETS.forEach((s) => s.items.forEach((it) => LIST.push({ g: s.g, mode: s.mode, c: Array.isArray(it) ? it : it.c, p: Array.isArray(it) ? null : it.p })));
+
+  const ZH = ["VF", "LSK", "MF", "RSK", "NF"];
+  const ZN = ["EIN", "NMF", "END"];
+  const HEAD = {
+    VF: ["Vorfeld", "Position 1 · 1 Satzglied"], LSK: ["linke Klammer", "Position 2 · konjugiertes Verb"],
+    MF: ["Mittelfeld", "die anderen Satzglieder"], RSK: ["rechte Klammer", "2. Teil vom Verb"], NF: ["Nachfeld", "oft leer · Nebensatz"],
+    EIN: ["Einleitewort", "weil, dass, wenn …"], NMF: ["Mittelfeld", "die anderen Satzglieder"], END: ["Verb am Ende", "konjugiertes Verb hinten"],
+  };
+  const KL = { LSK: 1, RSK: 1, END: 1 };
+
+  const $ = (s) => document.querySelector(s);
+  const store = { get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch (e) {} } };
+
+  let idx = Math.min(LIST.length - 1, Math.max(0, parseInt(store.get("fm-idx") || "0", 10) || 0));
+  let S = null; // { mode, cards: {id:{t,k}}, z: {...} }
+  let selected = null;
+  let versions = [];
+  let eigen = [];
+  const hilfe = $("#hilfe");
+  hilfe.checked = store.get("fm-hilfe") !== "0";
+  hilfe.addEventListener("change", () => store.set("fm-hilfe", hilfe.checked ? "1" : "0"));
+
+  function parse(spec, i) {
+    const k = spec === "," ? "komma" : { "*": "fin", "~": "inf", "#": "ns", "^": "ein" }[spec[0]] || "sg";
+    const t = spec === "," || k === "sg" ? spec : spec.slice(1);
+    return { id: "c" + i, t, k };
+  }
+  const shuffle = (a) => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+
+  function load(i) {
+    idx = i; store.set("fm-idx", String(i));
+    const it = LIST[i];
+    const specs = it.mode === "frei" ? eigen : it.c;
+    const cards = {}; specs.forEach((s, n) => { const c = parse(s, n); cards[c.id] = c; });
+    const zones = it.mode === "neben" ? ZN : ZH;
+    const z = { tray: [] }; zones.forEach((k) => (z[k] = []));
+    if (it.p) {
+      const used = new Set();
+      Object.entries(it.p).forEach(([k, arr]) => arr.forEach((n) => { z[k].push("c" + n); used.add("c" + n); }));
+      z.tray = Object.keys(cards).filter((id) => !used.has(id));
+    } else z.tray = shuffle(Object.keys(cards));
+    S = { mode: it.mode === "neben" ? "neben" : "haupt", kind: it.mode, cards, z };
+    selected = null; versions = [];
+    $("#satzwahl").value = String(i);
+    $("#fb").innerHTML = ""; $("#versions").hidden = true;
+    $("#sandbox").hidden = it.mode !== "frei";
+    const T = {
+      haupt: ["Leg die Karten in die Felder.", "Dann: Leg ein anderes Satzglied ins Vorfeld. Was bleibt gleich?"],
+      fehler: ["Dieser Satz hat einen Fehler. Mach ihn richtig.", "Schau zuerst ins Vorfeld und in die Klammern."],
+      neben: ["Leg die Karten in die Felder vom Nebensatz.", "Wo steht das konjugierte Verb?"],
+      frei: ["Schreib einen eigenen Satz. Mach zwischen den Satzgliedern einen /.", "Zweimal tippen: Die Karte wird ein Verb (grau)."],
+    }[it.mode];
+    $("#task").innerHTML = `<b>${T[0]}</b><small>${T[1]}</small>`;
+    render(false);
+  }
+
+  // ---------- Darstellung ----------
+  const order = () => (S.mode === "neben" ? ZN : ZH);
+  const isVerb = (c) => c.k === "fin" || c.k === "inf";
+  function linear() { return order().flatMap((k) => S.z[k]); }
+  function display(id) {
+    const c = S.cards[id];
+    if (S.mode === "haupt") {
+      const first = linear().find((x) => S.cards[x].k !== "komma");
+      if (id === first) return c.t.charAt(0).toUpperCase() + c.t.slice(1);
+    }
+    return c.t;
+  }
+  function cardEl(id) {
+    const c = S.cards[id];
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "card" + (isVerb(c) ? " verb" : "") + (c.k === "ns" ? " ns" : "") + (c.k === "ein" ? " ein" : "") + (c.k === "komma" ? " komma" : "") + (selected === id ? " selected" : "");
+    b.dataset.id = id;
+    b.textContent = display(id);
+    b.setAttribute("aria-label", display(id) + (isVerb(c) ? " (Verb)" : c.k === "ns" ? " (Nebensatz)" : ""));
+    return b;
+  }
+
+  function render(animate = true) {
+    const before = {};
+    if (animate) document.querySelectorAll(".card[data-id]").forEach((el) => (before[el.dataset.id] = el.getBoundingClientRect()));
+    const board = $("#board");
+    board.className = "board " + S.mode;
+    board.innerHTML = "";
+    order().forEach((k) => {
+      const col = document.createElement("div");
+      col.className = "col" + (KL[k] ? " kl" : "");
+      col.innerHTML = `<div class="head"><b>${HEAD[k][0]}</b><small>${HEAD[k][1]}</small></div>`;
+      const z = document.createElement("div");
+      z.className = "zone" + (selected ? " target" : "");
+      z.dataset.zone = k;
+      z.setAttribute("aria-label", HEAD[k][0]);
+      S.z[k].forEach((id) => z.appendChild(cardEl(id)));
+      col.appendChild(z);
+      board.appendChild(col);
+    });
+    if (S.mode === "haupt") {
+      const kl = document.createElement("div");
+      kl.className = "klammer";
+      kl.innerHTML = "<span>Satzklammer</span>";
+      board.appendChild(kl);
+      requestAnimationFrame(placeKlammer);
+    }
+    const tray = $("#tray");
+    tray.innerHTML = "";
+    tray.classList.toggle("target", !!selected);
+    S.z.tray.forEach((id) => tray.appendChild(cardEl(id)));
+    // Satz vorlesen
+    const toks = linear().map((id) => (S.cards[id].k === "komma" ? "," : display(id)));
+    let txt = "";
+    toks.forEach((t) => (txt += t === "," ? "," : (txt ? " " : "") + t));
+    if (S.mode === "neben") txt = txt ? "…, " + txt : "";
+    else if (txt && !txt.endsWith(",")) txt += ".";
+    $("#satz").innerHTML = `<small>So lautet dein Satz</small>${txt ? esc(txt) : '<span style="color:var(--muted)">noch leer</span>'}`;
+    if (animate && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      document.querySelectorAll(".card[data-id]").forEach((el) => {
+        const r0 = before[el.dataset.id]; if (!r0) return;
+        const r1 = el.getBoundingClientRect();
+        const dx = r0.left - r1.left, dy = r0.top - r1.top;
+        if (dx || dy) el.animate([{ transform: `translate(${dx}px,${dy}px)` }, { transform: "none" }], { duration: 240, easing: "cubic-bezier(.2,.8,.2,1)" });
+      });
+    }
+  }
+  function placeKlammer() {
+    const kl = document.querySelector(".klammer"); if (!kl) return;
+    const b = $("#board").getBoundingClientRect();
+    const l = document.querySelector('[data-zone="LSK"]').getBoundingClientRect();
+    const r = document.querySelector('[data-zone="RSK"]').getBoundingClientRect();
+    kl.style.left = (l.left - b.left + l.width / 2) + "px";
+    kl.style.width = (r.left + r.width / 2 - l.left - l.width / 2) + "px";
+  }
+  addEventListener("resize", placeKlammer);
+  const esc = (s) => s.replace(/[&<>]/g, (m) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[m]));
+
+  // ---------- Verschieben ----------
+  function where(id) { return Object.keys(S.z).find((k) => S.z[k].includes(id)); }
+  function allowed(c, zone) {
+    if (!hilfe.checked || zone === "tray" || S.kind === "frei") return true;
+    if (S.mode === "haupt") {
+      if (isVerb(c)) return zone === "LSK" || zone === "RSK" ? true : "Verben gehören in die Klammern.";
+      return zone === "LSK" || zone === "RSK" ? "In die Klammern kommen nur Verben." : true;
+    }
+    if (isVerb(c)) return zone === "END" ? true : "Im Nebensatz steht das Verb am Ende.";
+    if (c.k === "ein") return zone === "EIN" ? true : "Das Einleitewort steht ganz vorn.";
+    return zone === "NMF" ? true : "Diese Karte gehört ins Mittelfeld.";
+  }
+  function move(id, zone, beforeId) {
+    const c = S.cards[id];
+    const ok = allowed(c, zone);
+    if (ok !== true) { toast(ok); shake(id); return; }
+    const from = where(id);
+    S.z[from] = S.z[from].filter((x) => x !== id);
+    const arr = S.z[zone];
+    let pos = beforeId ? arr.indexOf(beforeId) : -1;
+    if (pos < 0) pos = arr.length;
+    arr.splice(pos, 0, id);
+    // Hilfe: besetztes Vorfeld räumt sich ins Mittelfeld
+    if (hilfe.checked && S.mode === "haupt" && zone === "VF" && c.k !== "komma") {
+      const others = S.z.VF.filter((x) => x !== id && S.cards[x].k !== "komma");
+      if (others.length) {
+        S.z.VF = S.z.VF.filter((x) => !others.includes(x));
+        S.z.MF.unshift(...others);
+      }
+    }
+    selected = null;
+    clearMarks();
+    render();
+  }
+  function shake(id) {
+    const el = document.querySelector(`.card[data-id="${id}"]`);
+    if (el) { el.classList.remove("shake"); void el.offsetWidth; el.classList.add("shake"); }
+  }
+  let toastT = null;
+  function toast(msg) {
+    let t = document.querySelector(".toast");
+    if (!t) { t = document.createElement("div"); t.className = "toast"; t.setAttribute("role", "status"); document.body.appendChild(t); }
+    t.textContent = msg; t.hidden = false;
+    clearTimeout(toastT); toastT = setTimeout(() => (t.hidden = true), 2200);
+  }
+  function insertBefore(zoneEl, x, y) {
+    const cards = [...zoneEl.querySelectorAll(".card:not(.lift)")];
+    for (const el of cards) {
+      const r = el.getBoundingClientRect();
+      if (y < r.top) return el.dataset.id;
+      if (y <= r.bottom && x < r.left + r.width / 2) return el.dataset.id;
+    }
+    return null;
+  }
+
+  let drag = null;
+  document.addEventListener("pointerdown", (e) => {
+    const el = e.target.closest(".card[data-id]");
+    if (!el || e.button > 0) return;
+    drag = { id: el.dataset.id, el, x: e.clientX, y: e.clientY, on: false, pid: e.pointerId };
+  });
+  document.addEventListener("pointermove", (e) => {
+    if (!drag || e.pointerId !== drag.pid) return;
+    if (!drag.on && Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 7) return;
+    if (!drag.on) {
+      drag.on = true;
+      const g = drag.el.cloneNode(true);
+      g.classList.add("ghost"); g.classList.remove("selected");
+      document.body.appendChild(g);
+      drag.g = g; drag.el.classList.add("lift");
+    }
+    e.preventDefault();
+    drag.g.style.left = e.clientX + "px"; drag.g.style.top = e.clientY + "px";
+    document.querySelectorAll(".zone.over, .tray.over").forEach((z) => z.classList.remove("over"));
+    const z = document.elementFromPoint(e.clientX, e.clientY)?.closest("[data-zone]");
+    if (z) z.classList.add("over");
+  }, { passive: false });
+  function endDrag(e) {
+    if (!drag || e.pointerId !== drag.pid) return;
+    const d = drag; drag = null;
+    document.querySelectorAll(".over").forEach((z) => z.classList.remove("over"));
+    if (!d.on) return tap(d.id);
+    d.g.remove(); d.el.classList.remove("lift");
+    const z = document.elementFromPoint(e.clientX, e.clientY)?.closest("[data-zone]");
+    if (!z) return render();
+    move(d.id, z.dataset.zone, insertBefore(z, e.clientX, e.clientY));
+  }
+  document.addEventListener("pointerup", endDrag);
+  document.addEventListener("pointercancel", (e) => { if (drag && drag.g) drag.g.remove(); if (drag) drag.el.classList.remove("lift"); drag = null; });
+
+  function tap(id) {
+    const z = where(id);
+    if (selected && selected !== id && z !== "tray") return move(selected, z, id);
+    selected = selected === id ? null : id;
+    render(false);
+  }
+  document.addEventListener("click", (e) => {
+    if (!selected) return;
+    if (e.target.closest(".card")) return;
+    const z = e.target.closest("[data-zone]");
+    if (z) move(selected, z.dataset.zone, null);
+  });
+  document.addEventListener("keydown", (e) => {
+    const el = e.target.closest?.(".card[data-id]");
+    if (el && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); tap(el.dataset.id); }
+    if (e.key === "Escape" && selected) { selected = null; render(false); }
+  });
+  document.addEventListener("dblclick", (e) => {
+    const el = e.target.closest(".card[data-id]");
+    if (!el || S.kind !== "frei") return;
+    const c = S.cards[el.dataset.id];
+    c.k = c.k === "sg" ? "fin" : "sg";
+    render(false);
+  });
+
+  // ---------- Prüfen ----------
+  function clearMarks() { document.querySelectorAll(".zone.bad").forEach((z) => z.classList.remove("bad")); }
+  function check() {
+    clearMarks();
+    const errs = []; const mark = new Set();
+    const C = S.cards, Z = S.z;
+    const name = (id) => "„" + C[id].t + "“";
+    if (Z.tray.length) errs.push("Unten liegen noch Karten. Alle Karten gehören in den Satz.");
+    if (S.kind === "frei") {
+      const vf = Z.VF.filter((x) => C[x].k !== "komma");
+      if (vf.length !== 1) { errs.push("Im Vorfeld steht genau ein Satzglied."); mark.add("VF"); }
+      const lsk = Z.LSK;
+      if (lsk.length !== 1) { errs.push("In der linken Klammer steht genau ein Wort: das konjugierte Verb."); mark.add("LSK"); }
+    } else if (S.mode === "haupt") {
+      const fin = Object.keys(C).filter((x) => C[x].k === "fin");
+      const inf = Object.keys(C).filter((x) => C[x].k === "inf");
+      const ns = Object.keys(C).filter((x) => C[x].k === "ns");
+      const vf = Z.VF.filter((x) => C[x].k !== "komma");
+      // Vorfeld
+      if (vf.length === 0) { errs.push("Das Vorfeld ist leer. Im Aussagesatz steht hier genau ein Satzglied."); mark.add("VF"); }
+      else if (vf.length > 1) { errs.push("Im Vorfeld stehen " + vf.length + " Satzglieder. Hier ist nur Platz für eins."); mark.add("VF"); }
+      // linke Klammer
+      fin.forEach((id) => { if (!Z.LSK.includes(id)) { errs.push("Das konjugierte Verb " + name(id) + " gehört in die linke Klammer (Position 2)."); mark.add("LSK"); mark.add(where(id)); } });
+      Z.LSK.filter((x) => C[x].k !== "fin").forEach((id) => { errs.push(name(id) + " gehört nicht in die linke Klammer. Dort steht nur das konjugierte Verb."); mark.add("LSK"); });
+      // rechte Klammer
+      inf.forEach((id) => { if (!Z.RSK.includes(id)) { errs.push("Der zweite Teil vom Verb " + name(id) + " gehört in die rechte Klammer."); mark.add("RSK"); mark.add(where(id)); } });
+      Z.RSK.filter((x) => C[x].k !== "inf").forEach((id) => { errs.push(name(id) + " gehört nicht in die rechte Klammer. Dort steht nur der zweite Teil vom Verb."); mark.add("RSK"); });
+      // Nachfeld und Nebensatz
+      Z.NF.filter((x) => C[x].k !== "ns" && C[x].k !== "komma").forEach((id) => { errs.push(name(id) + " gehört nicht ins Nachfeld. Dort steht nur der Nebensatz."); mark.add("NF"); });
+      ns.forEach((id) => { if (Z.MF.includes(id)) { errs.push("Stell den Nebensatz ins Vorfeld oder ins Nachfeld."); mark.add("MF"); } });
+      // Komma
+      if (ns.length && !Z.tray.length) {
+        const L = linear(); const i = L.indexOf(ns[0]);
+        const okK = i === 0 ? C[L[1]]?.k === "komma" : C[L[i - 1]]?.k === "komma";
+        if (!okK) { errs.push("Das Komma steht zwischen Hauptsatz und Nebensatz."); const kz = where(Object.keys(C).find((x) => C[x].k === "komma")); if (kz) mark.add(kz); }
+      }
+    } else {
+      const ein = Object.keys(C).filter((x) => C[x].k === "ein");
+      if (!ein.every((id) => Z.EIN.includes(id)) || Z.EIN.length !== ein.length) { errs.push("Ganz vorn steht nur das Einleitewort."); mark.add("EIN"); }
+      const verbs = Object.keys(C).filter((x) => isVerb(C[x]));
+      verbs.forEach((id) => { if (!Z.END.includes(id)) { errs.push("Das Verb " + name(id) + " steht im Nebensatz am Ende."); mark.add("END"); } });
+      Z.END.filter((x) => !isVerb(C[x])).forEach((id) => { errs.push(name(id) + " ist kein Verb. Am Ende stehen nur die Verben."); mark.add("END"); });
+      const fin = verbs.find((x) => C[x].k === "fin");
+      if (Z.END.length > 1 && Z.END[Z.END.length - 1] !== fin) { errs.push("Das konjugierte Verb " + name(fin) + " steht ganz am Schluss."); mark.add("END"); }
+    }
+    mark.forEach((k) => document.querySelector(`[data-zone="${k}"]`)?.classList.add("bad"));
+    const fb = $("#fb");
+    if (errs.length) {
+      fb.innerHTML = `<div class="fb bad"><b>Noch nicht ganz.</b><ul>${[...new Set(errs)].slice(0, 3).map((e) => `<li>${esc(e)}</li>`).join("")}</ul></div>`;
+      return;
+    }
+    const msg = S.mode === "neben" ? "Richtig! Im Nebensatz steht das konjugierte Verb am Ende." : "Richtig! Das konjugierte Verb steht auf Position 2.";
+    const tip = S.mode === "neben" ? "" : (Object.values(C).some((c) => c.k === "ns") ? " Leg den Nebensatz jetzt auf die andere Seite. Wo steht jetzt das Komma?" : " Leg jetzt ein anderes Satzglied ins Vorfeld.");
+    fb.innerHTML = `<div class="fb ok"><b>${msg}</b>${tip}</div>`;
+    if (S.mode === "haupt") addVersion();
+  }
+  function addVersion() {
+    const L = linear();
+    const key = L.join("|");
+    if (versions.some((v) => v.key === key)) return;
+    const vf = S.z.VF;
+    let html = "";
+    L.forEach((id, n) => {
+      const c = S.cards[id];
+      const t = c.k === "komma" ? "," : esc(display(id));
+      const part = vf.includes(id) && c.k !== "komma" ? `<b>${t}</b>` : t;
+      html += c.k === "komma" ? "," : (n ? " " : "") + part;
+    });
+    versions.push({ key, html: html + (html.endsWith(",") ? "" : ".") });
+    $("#vlist").innerHTML = versions.map((v) => `<li>${v.html}</li>`).join("");
+    $("#versions").hidden = false;
+  }
+
+  // ---------- Steuerung ----------
+  const sel = $("#satzwahl");
+  SETS.forEach((s) => {
+    const og = document.createElement("optgroup"); og.label = s.g;
+    LIST.forEach((it, i) => {
+      if (it.g !== s.g) return;
+      const o = document.createElement("option"); o.value = String(i);
+      const n = LIST.filter((x, j) => x.g === s.g && j <= i).length;
+      o.textContent = it.mode === "frei" ? "Eigener Satz" : s.g + " " + n;
+      og.appendChild(o);
+    });
+    sel.appendChild(og);
+  });
+  sel.addEventListener("change", () => load(parseInt(sel.value, 10)));
+  $("#weiter").addEventListener("click", () => load((idx + 1) % LIST.length));
+  $("#neu").addEventListener("click", () => load(idx));
+  $("#pruefen").addEventListener("click", check);
+  $("#eigen-los").addEventListener("click", () => {
+    eigen = $("#eigen").value.split("/").map((s) => s.trim()).filter(Boolean);
+    if (!eigen.length) return toast("Schreib zuerst einen Satz. Mach zwischen den Satzgliedern einen /.");
+    load(idx);
+    $("#eigen").value = eigen.join(" / ");
+  });
+  $("#eigen").addEventListener("keydown", (e) => { if (e.key === "Enter") $("#eigen-los").click(); });
+
+  load(idx);
+})();
+</script>
+</body>
+</html>
